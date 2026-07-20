@@ -1,13 +1,4 @@
 import { useState } from "react";
-import {
-  Accordion,
-  AccordionDetails,
-  AccordionSummary,
-  Box,
-  Button,
-  Paper,
-  Typography,
-} from "@mui/material";
 import { useDRAMConfigDispatch } from "../../shared/context/DRAMConfigContext";
 import { TotalCapacityInputForm } from "./components/TotalCapacityInputForm";
 import {
@@ -30,6 +21,14 @@ import {
   DEFAULT_DRAM_STRUCTURES,
   DEFAULT_TOTAL_CAPACITY,
 } from "./defaults";
+import { Button } from "@/components/ui/button";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Settings2, Cpu, Database } from "lucide-react";
 
 export const ConfigurationPanel = () => {
   const [totalCapacity, setTotalCapacity] = useState<number>(
@@ -55,7 +54,6 @@ export const ConfigurationPanel = () => {
     value: string
   ) => {
     const num = parseInt(value, 10);
-    // The form only commits powers of two; guard anyway.
     if (!isPowerOfTwo(num)) {
       return;
     }
@@ -63,8 +61,6 @@ export const ConfigurationPanel = () => {
     const newStructures = { ...dramStructures, [key]: num };
     setDRAMStructures(newStructures);
 
-    // A changed DRAM shape invalidates the current address mapping, so
-    // regenerate a fresh linear mapping from the new structure counts.
     const linear = buildLinearMapping(newStructures);
     setAddressMapping(linear.mapping);
     setMaskInputs(linear.masks);
@@ -87,7 +83,6 @@ export const ConfigurationPanel = () => {
     });
   };
 
-  // DRAM configuration (device properties): drives the Memory Map layout.
   const handleDramConfigApply = () => {
     dramDispatch.applyDramConfig({
       TotalCapacity: totalCapacity,
@@ -95,7 +90,6 @@ export const ConfigurationPanel = () => {
     });
   };
 
-  // Memory controller configuration: builds the address decoder in WASM.
   const handleMemoryControllerApply = async () => {
     try {
       console.log("Setting up memory controller with mapping:", addressMapping);
@@ -107,61 +101,77 @@ export const ConfigurationPanel = () => {
   };
 
   return (
-    <Paper>
-      <Box>
-        <Accordion>
-          <AccordionSummary>
-            <Typography variant="h6" component="h2" gutterBottom>
-              DRAM Configuration
-            </Typography>
-          </AccordionSummary>
-          <AccordionDetails>
-            <Box>
-              <Typography fontWeight="medium">DRAM Size</Typography>
+    <div className="h-full w-full flex flex-col overflow-y-auto custom-scrollbar bg-card">
+      <div className="p-4 border-b border-border bg-muted/20">
+        <h2 className="text-lg font-bold flex items-center gap-2">
+          <Settings2 className="w-5 h-5 text-primary" />
+          Configuration
+        </h2>
+        <p className="text-xs text-muted-foreground mt-1">
+          Adjust DRAM and Memory Controller parameters
+        </p>
+      </div>
+
+      <Accordion
+        type="multiple"
+        defaultValue={["dram-config", "mc-config"]}
+        className="w-full"
+      >
+        <AccordionItem value="dram-config" className="border-b border-border">
+          <AccordionTrigger className="px-4 py-3 hover:bg-muted/50 transition-colors">
+            <div className="flex items-center gap-2 font-semibold">
+              <Database className="w-4 h-4 text-muted-foreground" />
+              DRAM Geometry
+            </div>
+          </AccordionTrigger>
+          <AccordionContent className="px-4 pb-4">
+            <div className="flex flex-col gap-5 pt-2">
               <TotalCapacityInputForm onChange={handleTotalCapacityUpdate} />
-            </Box>
-            <Box>
-              <Typography fontWeight="medium">DRAM Structure</Typography>
-              <DRAMStructuresInputForm
-                value={dramStructures}
-                onChange={handleDRAMStructuresChange}
-              />
+              
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-medium">Structures</span>
+                <DRAMStructuresInputForm
+                  value={dramStructures}
+                  onChange={handleDRAMStructuresChange}
+                />
+              </div>
+
               <CheckPanel
                 dramStructures={dramStructures}
                 totalCapacity={totalCapacity}
               />
-            </Box>
-            <Box>
-              <Button onClick={handleDramConfigApply}>
-                Apply DRAM Configuration
+              <Button onClick={handleDramConfigApply} className="w-full mt-2" size="sm">
+                Apply Geometry
               </Button>
-            </Box>
-          </AccordionDetails>
-        </Accordion>
+            </div>
+          </AccordionContent>
+        </AccordionItem>
 
-        <Accordion>
-          <AccordionSummary>
-            <Typography variant="h6" component="h2" gutterBottom>
-              Memory Controller Configuration
-            </Typography>
-          </AccordionSummary>
-          <AccordionDetails>
-            <Box>
-              <Typography fontWeight="medium">Address Mapping</Typography>
+        <AccordionItem value="mc-config" className="border-b-0">
+          <AccordionTrigger className="px-4 py-3 hover:bg-muted/50 transition-colors">
+            <div className="flex items-center gap-2 font-semibold">
+              <Cpu className="w-4 h-4 text-muted-foreground" />
+              Memory Controller
+            </div>
+          </AccordionTrigger>
+          <AccordionContent className="px-4 pb-8">
+            <div className="flex flex-col gap-4 pt-2">
               <AddresMappingInputForm
                 dramStructures={dramStructures}
                 value={maskInputs}
                 onChange={handleAddressMappingChange}
               />
-            </Box>
-            <Box>
-              <Button onClick={handleMemoryControllerApply}>
-                Apply Memory Controller Configuration
+              <Button
+                onClick={handleMemoryControllerApply}
+                className="w-full mt-2"
+                size="sm"
+              >
+                Apply Controller Config
               </Button>
-            </Box>
-          </AccordionDetails>
-        </Accordion>
-      </Box>
-    </Paper>
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
+    </div>
   );
 };

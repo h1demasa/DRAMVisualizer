@@ -1,14 +1,20 @@
-import { Box, TextField, Typography } from "@mui/material";
 import {
   AddressFunction,
   DRAMStructure,
   DRAMStructures,
 } from "../../../shared/types/dram";
 import { getBit } from "../../../shared/utils/parsing";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 
 interface Props {
   dramStructures: DRAMStructures;
-  /** Mask input string per structure per target bit (controlled). */
   value: Record<DRAMStructure, string[]>;
   onChange: (
     dramStructure: DRAMStructure,
@@ -17,10 +23,6 @@ interface Props {
   ) => void;
 }
 
-/**
- * Parses an address-bit mask ("0x14", "0b10100", "20", "_" separators
- * allowed). Returns null for invalid input or bits beyond address bit 63.
- */
 const parseMask = (value: string): bigint | null => {
   const s = value.trim().replace(/_/g, "");
   if (s === "") return 0n;
@@ -34,7 +36,6 @@ const parseMask = (value: string): bigint | null => {
   return mask;
 };
 
-/** Set-bit positions of the mask, ascending (0x14 -> [2, 4]). */
 const maskToSelectedBits = (mask: bigint): number[] => {
   const bits: number[] = [];
   for (let pos = 0; mask > 0n; pos++, mask >>= 1n) {
@@ -61,62 +62,64 @@ export const AddresMappingInputForm = ({
     onChange(key, newAddressFunction, raw);
   };
 
+  const validKeys = (Object.keys(dramStructures) as Array<keyof DRAMStructures>).filter(
+    (key) => getBit(dramStructures[key]) > 0
+  );
+
   return (
-    <>
-      {(Object.keys(dramStructures) as Array<keyof DRAMStructures>).map(
-        (key) => {
-          const structureValue = dramStructures[key];
-          const bits = getBit(structureValue);
+    <Accordion type="single" collapsible className="w-full flex flex-col gap-2">
+      {validKeys.map((key) => {
+        const bits = getBit(dramStructures[key]);
 
-          if (bits <= 0) {
-            return null;
-          }
-
-          return (
-            <Box key={key}>
-              <Typography variant="h6" component="h3">
-                {key}
-              </Typography>
-
-              {Array.from({ length: bits }, (_, index) => {
-                const raw = value[key]?.[index] || "";
-                const mask = parseMask(raw);
-                const invalid = mask === null;
-                return (
-                  <Box key={`${key}-nbit-${index}`}>
-                    <Typography
-                      variant="body2"
-                      component="label"
-                      htmlFor={`${key}-nbit-input-${index}`}
-                    >
-                      {key}[{index}]
-                    </Typography>
-                    <TextField
-                      type="text"
-                      placeholder="mask, e.g. 0x14"
-                      id={`${key}-nbit-input-${index}`}
-                      value={raw}
-                      onChange={(e) =>
-                        handleSetAddressMapping(key, index, e.target.value)
-                      }
-                      error={invalid}
-                      helperText={
-                        invalid
-                          ? "invalid mask"
-                          : mask > 0n
-                            ? `bits: ${maskToSelectedBits(mask).join(",")}`
-                            : " "
-                      }
-                      variant="outlined"
-                      size="small"
-                    />
-                  </Box>
-                );
-              })}
-            </Box>
-          );
-        }
-      )}
-    </>
+        return (
+          <AccordionItem
+            key={key}
+            value={key}
+            className="border border-border rounded-md bg-muted/20 overflow-hidden px-0"
+          >
+            <AccordionTrigger className="px-3 py-2 text-sm font-semibold capitalize hover:no-underline hover:bg-muted/40 transition-colors">
+              {key} Mapping
+            </AccordionTrigger>
+            <AccordionContent className="px-3 pb-3 pt-2 border-t border-border bg-background">
+              <div className="grid grid-cols-1 gap-2.5">
+                {Array.from({ length: bits }, (_, index) => {
+                  const raw = value[key]?.[index] || "";
+                  const mask = parseMask(raw);
+                  const invalid = mask === null;
+                  return (
+                    <div key={`${key}-nbit-${index}`} className="flex items-start gap-2 pt-1">
+                      <Label
+                        htmlFor={`${key}-nbit-input-${index}`}
+                        className="w-12 text-xs text-muted-foreground shrink-0 text-right font-mono mt-2"
+                      >
+                        {key.substring(0, 3)}[{index}]
+                      </Label>
+                      <div className="flex-1 flex flex-col gap-1">
+                        <Input
+                          type="text"
+                          placeholder="e.g. 0x14"
+                          id={`${key}-nbit-input-${index}`}
+                          value={raw}
+                          onChange={(e) =>
+                            handleSetAddressMapping(key, index, e.target.value)
+                          }
+                          className={`h-8 text-sm font-mono ${invalid ? "border-destructive" : ""}`}
+                        />
+                        {invalid && <p className="text-xs text-destructive">invalid mask</p>}
+                        {!invalid && mask > 0n && (
+                          <p className="text-xs text-muted-foreground bg-muted/50 px-2 py-1 rounded-sm break-all font-mono">
+                            bits: {maskToSelectedBits(mask).join(", ")}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        );
+      })}
+    </Accordion>
   );
 };

@@ -7,7 +7,7 @@ import { DecodedAccess } from "../../../shared/types/trace";
 
 export const CHUNK_SIZE = 4096;
 export const MAX_CACHED_CHUNKS = 8;
-export const PREFETCH_FRACTION = 0.75;
+const PREFETCH_FRACTION = 0.75;
 
 export type InvokeFn = <T>(
   cmd: string,
@@ -42,6 +42,27 @@ export class TraceClient {
       });
     }
     return data[offset] ?? null;
+  }
+
+  async findIndexByLine(line: number): Promise<number | null> {
+    if (this.total === 0) return null;
+    let low = 0;
+    let high = this.total - 1;
+    let result: number | null = null;
+
+    while (low <= high) {
+      const mid = Math.floor((low + high) / 2);
+      const access = await this.get(mid);
+      if (!access) break;
+
+      if (access.originalLine >= line) {
+        result = mid; // Potential match or the first one after
+        high = mid - 1;
+      } else {
+        low = mid + 1;
+      }
+    }
+    return result;
   }
 
   private fetchChunk(chunk: number): Promise<DecodedAccess[]> {
