@@ -6,7 +6,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::models::{AddressMapping, AllDRAMStructure, TraceEntry};
 use crate::parse::{AddressDecoder, create_all_structure_from_mapping};
-use crate::trace::{decode_window, parse_trace};
+use crate::trace::{decode_address, parse_trace};
 
 /// Parse errors reported back to the frontend are truncated to this many.
 const MAX_REPORTED_TRACE_ERRORS: usize = 100;
@@ -74,18 +74,24 @@ impl DramVisualizerCore {
         to_js(&crate::models::TraceSummary { total, errors })
     }
 
-    #[wasm_bindgen(js_name = getDecodedAccesses)]
-    pub fn get_decoded_accesses(&self, start: usize, count: usize) -> Result<JsValue, String> {
+    /// Decodes the trace entry at `index` into one flat `Uint32Array`:
+    /// `[addr_lo, addr_hi, path[0], …, path[6]]`. The trace lives on the
+    /// WASM side, so JS only passes the index.
+    #[wasm_bindgen(js_name = getDecodedAccess)]
+    pub fn get_decoded_access(&self, index: usize) -> Result<Vec<u32>, String> {
         let decoder = self.decoder.as_ref().ok_or_else(|| {
             "Memory controller is not set up. Apply a configuration before decoding accesses."
                 .to_string()
         })?;
-        to_js(&decode_window(
-            decoder,
-            &self.structures,
-            &self.trace,
-            start,
-            count,
-        ))
+        let entry = self
+            .trace
+            .get(index)
+            .ok_or_else(|| format!("Trace index {index} is out of range."))?;
+        let path = decode_address(decoder, &self.structures, entry.addr);
+        let mut out = Vec::with_capacity(9);
+        out.push(entry.addr as u32);
+        out.push((entry.addr >> 32) as u32);
+        out.extend_from_slice(&path);
+        Ok(out)
     }
 }

@@ -19,11 +19,9 @@ export async function invoke<T>(
       return core.setupMemoryController(args!.mapping) as T;
     case "load_access_trace":
       return core.loadAccessTrace(args!.content as string) as T;
-    case "get_decoded_accesses":
-      return core.getDecodedAccesses(
-        args!.start as number,
-        args!.count as number
-      ) as T;
+    case "get_decoded_access":
+      // Returns Uint32Array: [addrLo, addrHi, path[0], ..., path[6]]
+      return core.getDecodedAccess(args!.index as number) as T;
     default:
       throw new Error(`Unknown command: ${cmd}`);
   }
