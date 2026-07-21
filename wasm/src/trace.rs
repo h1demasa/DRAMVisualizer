@@ -7,13 +7,8 @@
 //! 0xDEADBEEF
 //! ```
 
-use crate::models::{
-    AllDRAMStructure, DRAMStructure, DecodedAccess, TraceEntry, TraceParseError,
-};
+use crate::models::{AllDRAMStructure, DRAMStructure, TraceEntry, TraceParseError};
 use crate::parse::AddressDecoder;
-
-/// Upper bound on the number of accesses decoded per `get_decoded_accesses` call.
-pub const MAX_DECODE_WINDOW: usize = 8192;
 
 /// Parses a whole trace. Failed lines are collected as errors; parsing continues.
 pub fn parse_trace(content: &str) -> (Vec<TraceEntry>, Vec<TraceParseError>) {
@@ -77,7 +72,7 @@ fn canonical_index(structure: DRAMStructure) -> usize {
 /// Structures missing from the decoder output (unmapped, single element) stay 0.
 /// Each index is clamped to the configured element count as a defense against
 /// inconsistent configurations.
-pub fn decode_to_canonical_path(
+pub fn decode_address(
     decoder: &AddressDecoder,
     structures: &AllDRAMStructure,
     addr: u64,
@@ -89,30 +84,6 @@ pub fn decode_to_canonical_path(
         path[canonical_index(structure)] = clamped as u32;
     }
     path
-}
-
-/// Decodes the window `[start, start + count)` of `trace`, clamping both the
-/// window size (to `MAX_DECODE_WINDOW`) and the trace end.
-pub fn decode_window(
-    decoder: &AddressDecoder,
-    structures: &AllDRAMStructure,
-    trace: &[TraceEntry],
-    start: usize,
-    count: usize,
-) -> Vec<DecodedAccess> {
-    let start = start.min(trace.len());
-    let end = start
-        .saturating_add(count.min(MAX_DECODE_WINDOW))
-        .min(trace.len());
-    trace[start..end]
-        .iter()
-        .enumerate()
-        .map(|(offset, entry)| DecodedAccess {
-            index: start + offset,
-            addr_hex: format!("{:#X}", entry.addr),
-            path: decode_to_canonical_path(decoder, structures, entry.addr),
-        })
-        .collect()
 }
 
 #[cfg(test)]

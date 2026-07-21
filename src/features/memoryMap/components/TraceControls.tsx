@@ -26,12 +26,20 @@ import RestartAltIcon from "@mui/icons-material/RestartAlt";
 import { invoke } from "../../../shared/backend";
 import { HIERARCHY_ORDER } from "../../../shared/constants/dram";
 import { DecodedAccess, TraceSummary } from "../../../shared/types/trace";
-import { TraceClient } from "../engine/TraceClient";
 import { VisualizerEngine } from "../engine/VisualizerEngine";
 
 interface Props {
   engine: VisualizerEngine | null;
 }
+
+/** Rebuilds the "0x…" uppercase-hex address from its 32-bit halves. */
+const formatAddrHex = (lo: number, hi: number): string =>
+  hi > 0
+    ? `0x${hi.toString(16).toUpperCase()}${lo
+        .toString(16)
+        .toUpperCase()
+        .padStart(8, "0")}`
+    : `0x${lo.toString(16).toUpperCase()}`;
 
 export const TraceControls = ({ engine }: Props) => {
   const [summary, setSummary] = useState<TraceSummary | null>(null);
@@ -45,9 +53,6 @@ export const TraceControls = ({ engine }: Props) => {
   const [loading, setLoading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const clientRef = useRef<TraceClient>();
-  if (!clientRef.current) clientRef.current = new TraceClient();
-
   const cursorRef = useRef(0);
   const totalRef = useRef(0);
   const steppingRef = useRef(false);
@@ -61,7 +66,6 @@ export const TraceControls = ({ engine }: Props) => {
       const result = await invoke<TraceSummary>("load_access_trace", {
         content,
       });
-      clientRef.current!.setTotal(result.total);
       totalRef.current = result.total;
       cursorRef.current = 0;
       setSummary(result);
@@ -85,11 +89,15 @@ export const TraceControls = ({ engine }: Props) => {
     }
     steppingRef.current = true;
     try {
-      const access = await clientRef.current!.get(index);
-      if (access) {
-        engineRef.current?.flashAccess(access);
-        setCurrent(access);
-      }
+      // Flat per-entry decode: [addrLo, addrHi, path[0..7]].
+      const entry = await invoke<Uint32Array>("get_decoded_access", { index });
+      const access: DecodedAccess = {
+        index,
+        addrHex: formatAddrHex(entry[0], entry[1]),
+        path: Array.from(entry.subarray(2)),
+      };
+      engineRef.current?.flashAccess(access);
+      setCurrent(access);
       cursorRef.current = index + 1;
       setCursor(index + 1);
     } catch (e) {

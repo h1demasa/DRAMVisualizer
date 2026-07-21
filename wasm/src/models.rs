@@ -56,13 +56,3 @@ pub struct TraceSummary {
     pub total: usize,
     pub errors: Vec<TraceParseError>,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DecodedAccess {
-    pub index: usize,
-    /// Hex string (e.g. "0x1A2B3C40") to avoid JS's 2^53 limit.
-    pub addr_hex: String,
-    /// Element index per hierarchy level, in `CANONICAL_ORDER`. Unmapped levels are 0.
-    pub path: [u32; 7],
-}

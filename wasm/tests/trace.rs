@@ -3,9 +3,9 @@ mod common;
 #[cfg(test)]
 mod tests {
     use dram_visualizer_lib::{
-        models::{AddressFunction, AddressMapping, DRAMStructure, TraceEntry},
+        models::{AddressFunction, AddressMapping, DRAMStructure},
         parse::{AddressDecoder, create_all_structure_from_mapping},
-        trace::{MAX_DECODE_WINDOW, decode_to_canonical_path, decode_window},
+        trace::decode_address,
     };
 
     use crate::common::simple_4gib;
@@ -25,11 +25,11 @@ mod tests {
 
         // AddressDecoder::decode returns DRAM_FIELD_ORDER (Column first!);
         // the canonical path must be [Channel, Rank, BankGroup, Bank, Subarray, Row, Column].
-        let path = decode_to_canonical_path(&decoder, &structures, addr_of(5, 3, 1, 200, 129));
+        let path = decode_address(&decoder, &structures, addr_of(5, 3, 1, 200, 129));
         assert_eq!(path, [0, 0, 3, 1, 129, 200, 5]);
 
         // Unmapped structures (Channel, Rank) stay 0 even for all-ones addresses.
-        let path = decode_to_canonical_path(&decoder, &structures, u64::MAX);
+        let path = decode_address(&decoder, &structures, u64::MAX);
         assert_eq!(path[0], 0);
         assert_eq!(path[1], 0);
     }
@@ -48,42 +48,11 @@ mod tests {
         let decoder = AddressDecoder::new(&mapping);
         let structures = create_all_structure_from_mapping(&mapping);
 
-        let channel = |addr: u64| decode_to_canonical_path(&decoder, &structures, addr)[0];
+        let channel = |addr: u64| decode_address(&decoder, &structures, addr)[0];
         assert_eq!(channel(0), 0);
         assert_eq!(channel(1 << 6), 1);
         assert_eq!(channel(1 << 14), 1);
         assert_eq!(channel((1 << 6) | (1 << 14)), 0);
-    }
-
-    #[test]
-    fn decode_window_clamps_to_trace_end_and_max_count() {
-        let (mapping, _) = simple_4gib();
-        let decoder = AddressDecoder::new(&mapping);
-        let structures = create_all_structure_from_mapping(&mapping);
-        let trace: Vec<TraceEntry> = (0..10)
-            .map(|i| TraceEntry {
-                addr: addr_of(i, 0, 0, 0, 0),
-            })
-            .collect();
-
-        // Window past the end of the trace is clamped.
-        let window = decode_window(&decoder, &structures, &trace, 8, 100);
-        assert_eq!(window.len(), 2);
-        assert_eq!(window[0].index, 8);
-        assert_eq!(window[1].index, 9);
-        assert_eq!(window[1].path[6], 9); // Column
-        assert_eq!(window[1].addr_hex, format!("{:#X}", addr_of(9, 0, 0, 0, 0)));
-
-        // Start beyond the end yields an empty window.
-        assert!(decode_window(&decoder, &structures, &trace, 10, 5).is_empty());
-        assert!(decode_window(&decoder, &structures, &trace, 1000, 5).is_empty());
-
-        // The per-call count is capped at MAX_DECODE_WINDOW.
-        let long: Vec<TraceEntry> = (0..MAX_DECODE_WINDOW as u64 + 100)
-            .map(|i| TraceEntry { addr: i })
-            .collect();
-        let window = decode_window(&decoder, &structures, &long, 0, usize::MAX);
-        assert_eq!(window.len(), MAX_DECODE_WINDOW);
     }
 
     #[test]
@@ -95,7 +64,7 @@ mod tests {
         let mut structures = create_all_structure_from_mapping(&mapping);
         structures.insert(DRAMStructure::BankGroup, 2);
 
-        let path = decode_to_canonical_path(&decoder, &structures, addr_of(0, 3, 0, 0, 0));
+        let path = decode_address(&decoder, &structures, addr_of(0, 3, 0, 0, 0));
         assert_eq!(path[2], 1); // clamped to count - 1
     }
 }
